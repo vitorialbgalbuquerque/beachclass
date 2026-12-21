@@ -1,0 +1,26 @@
+name: Sincronizar calendário do Airbnb
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Ler o calendário do Airbnb
+        env:
+          AIRBNB_ICS_SUMMER: ${{ secrets.AIRBNB_ICS_SUMMER }}
+          AIRBNB_ICS_SOLARE: ${{ secrets.AIRBNB_ICS_SOLARE }}
+        run: node scripts/airbnb-sync.mjs
+      - name: Salvar se mudou
+        run: |
+          git config user.name "beachclass-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add airbnb.json
+          git diff --cached --quiet || (git commit -m "Atualiza disponibilidade do Airbnb" && git push)

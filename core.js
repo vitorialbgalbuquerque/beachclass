@@ -2,7 +2,9 @@
 (function(){
 const C=window.BC01_CONFIG||{};
 const live=!!(C.SUPABASE_URL&&C.SUPABASE_ANON_KEY&&window.supabase);
-const sb=live?window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY):null;
+/* Só o painel guarda login. A página pública não usa sessão: um login antigo guardado no navegador travava o calendário. */
+const isPanel=/painel/.test(location.pathname);
+const sb=live?window.supabase.createClient(C.SUPABASE_URL,C.SUPABASE_ANON_KEY,{auth:{persistSession:isPanel,autoRefreshToken:isPanel,detectSessionInUrl:false}}):null;
 
 const FLATS={summer:{name:'Summer E01',loc:'Porto de Galinhas'},solare:{name:'Solare C01',loc:'Muro Alto'}};
 const FIDS=['summer','solare'];
@@ -72,8 +74,15 @@ const Data={
   /* Público: só flat e datas ocupadas. */
   async availability(){
     const out={summer:[],solare:[]};
+    /* Datas ocupadas vindas do Airbnb (arquivo airbnb.json, atualizado automaticamente). */
+    let airOk=false;
+    try{
+      const r=await fetch('airbnb.json?t='+Math.floor(Date.now()/60000),{cache:'no-store'});
+      if(r.ok){const j=await r.json();FIDS.forEach(f=>(j[f]||[]).forEach(p=>out[f].push(p)));Data.airbnbUpdated=j.updated||null;airOk=true}
+    }catch(e){}
     if(!live){demoLoad().bookings.filter(b=>b.status!=='cancelada'&&b.status!=='pre').forEach(b=>(out[b.flat]||[]).push([b.checkin,b.checkout]));return out}
-    const {data,error}=await sb.rpc('availability');if(error)throw error;
+    const {data,error}=await sb.rpc('availability');
+    if(error){if(airOk)return out;throw error}
     data.forEach(b=>(out[b.flat]||[]).push([b.checkin,b.checkout]));return out;
   },
   /* Público: só avaliações marcadas como publicadas. */
